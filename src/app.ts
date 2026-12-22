@@ -6,11 +6,26 @@ import { config } from './config';
 import { AppError } from './errors';
 import { orderRoutes } from './modules/orders/routes';
 import { evalRoutes } from './modules/eval/routes';
+import { paymentRoutes } from './modules/payments/routes';
+import { locationRoutes } from './modules/locations/routes';
 
+declare module 'fastify' {
+  interface FastifyRequest { rawBody?: string }
+}
 export async function buildApp() {
   const app = Fastify({ logger: { level: 'info' }, bodyLimit: 1_000_000 });
-
+  await app.register(paymentRoutes);
+  await app.register(locationRoutes);
   await app.register(cors);
+    app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    (req as any).rawBody = body as string;
+    if (!body) return done(null, undefined);
+    try {
+      done(null, JSON.parse(body as string));
+    } catch {
+      done(new AppError(400, 'INVALID_JSON', 'Malformed JSON body'), undefined);
+    }
+  });
   await app.register(swagger, {
     openapi: {
       info: { title: 'Tomato Delivery API', version: '1.0.0' },
