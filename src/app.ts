@@ -8,7 +8,8 @@ import { orderRoutes } from './modules/orders/routes';
 import { evalRoutes } from './modules/eval/routes';
 import { paymentRoutes } from './modules/payments/routes';
 import { locationRoutes } from './modules/locations/routes';
-
+import { dispatchRoutes } from './modules/dispatch/routes';
+// ...after locationRoutes:
 declare module 'fastify' {
   interface FastifyRequest { rawBody?: string }
 }
@@ -16,6 +17,7 @@ export async function buildApp() {
   const app = Fastify({ logger: { level: 'info' }, bodyLimit: 1_000_000 });
   await app.register(paymentRoutes);
   await app.register(locationRoutes);
+  await app.register(dispatchRoutes);
   await app.register(cors);
     app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
     (req as any).rawBody = body as string;

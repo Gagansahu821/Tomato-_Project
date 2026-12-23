@@ -9,4 +9,9 @@ export const config = {
   webhookSecret: process.env.WEBHOOK_SECRET ?? 'whsec_aiopen_r2_test',
     webhookToleranceSec: Number(process.env.WEBHOOK_TOLERANCE_SEC ?? 300),
   riderOfflineAfterSec: Number(process.env.RIDER_OFFLINE_AFTER_SEC ?? 60),
+    dispatchRadiusM: Number(process.env.DISPATCH_RADIUS_M ?? 5000),
+  offerTtlSec: Number(process.env.OFFER_TTL_SEC ?? 30),
+  offerRetryCooldownSec: Number(process.env.OFFER_RETRY_COOLDOWN_SEC ?? 60),
+  workerConcurrency: Number(process.env.WORKER_CONCURRENCY ?? 20),
+  runWorker: process.env.RUN_WORKER !== 'false',
 };

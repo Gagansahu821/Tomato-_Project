@@ -3,10 +3,12 @@ import { config } from './config';
 import { pool } from './db';
 import { redis } from './redis';
 import { startSweeper } from './modules/locations/store';
-
+import { startWorker } from './modules/dispatch/worker';
 async function main() {
   const app = await buildApp();
-  const stopSweeper = startSweeper(app.log); // moves into the worker process on Day 3
+  const stopSweeper = startSweeper(app.log);
+   // moves into the worker process on Day 3
+     const stopWorker = config.runWorker ? await startWorker(app.log) : async () => {};
   await app.listen({ port: config.port, host: '0.0.0.0' });
 
   const shutdown = async () => {

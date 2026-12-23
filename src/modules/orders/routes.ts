@@ -4,7 +4,7 @@ import { authenticate } from '../../auth';
 import { query, tx } from '../../db';
 import { AppError, errors } from '../../errors';
 import { assertTransition, Status } from '../../stateMachine';
-
+import { enqueueDispatch } from '../../queue';
 const COLS = `id, customer_id, restaurant_id, rider_id, status, payment_status, items,
   total::float8 AS total, delivery_lat, delivery_lng, request_hash, created_at, updated_at`;
 
@@ -112,46 +112,100 @@ export async function orderRoutes(app: FastifyInstance) {
   });
 
   // ---------- Status transitions ----------
-  app.post('/api/orders/:id/status', {
-    preHandler: authenticate(),
-    schema: {
-      tags: ['orders'], security: [{ bearer: [] }],
-      params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } },
-      body: {
-        type: 'object', required: ['status'], additionalProperties: false,
-        properties: {
-          status: { type: 'string', enum: ['ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED', 'CANCELLED'] },
+  // ---------- Status transitions ----------
+app.post('/api/orders/:id/status', {
+  preHandler: authenticate(),
+  schema: {
+    tags: ['orders'],
+    security: [{ bearer: [] }],
+    params: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+      },
+    },
+    body: {
+      type: 'object',
+      required: ['status'],
+      additionalProperties: false,
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED', 'CANCELLED'],
         },
       },
     },
-  }, async req => {
-    const { id } = req.params as any;
-    const to = (req.body as any).status as Status;
-    const u = req.user!;
+  },
+}, async req => {
+  const { id } = req.params as any;
+  const to = (req.body as any).status as Status;
+  const u = req.user!;
 
-    return tx(async c => {
-      // Row lock so two concurrent transitions on one order serialize.
-      const r = await c.query(`SELECT ${COLS} FROM orders WHERE id=$1 FOR UPDATE`, [id]);
-      const o = r.rows[0];
-      if (!o) throw errors.notFound('Order');
+  const out = await tx(async c => {
+    const r = await c.query(
+      `SELECT ${COLS} FROM orders WHERE id=$1 FOR UPDATE`,
+      [id]
+    );
 
-      if (u.role === 'customer' && o.customer_id !== u.id) throw errors.forbidden();
-      if (u.role === 'restaurant' && o.restaurant_id !== u.id) throw errors.forbidden();
-      if (u.role === 'rider' && o.rider_id !== u.id) throw errors.forbidden('Order is not assigned to you');
+    const o = r.rows[0];
 
-      assertTransition(o.status, to, u.role);
+    if (!o) throw errors.notFound('Order');
 
-      // M6: an order can only be accepted once payment has succeeded.
-      if (to === 'ACCEPTED' && o.payment_status !== 'PAID') {
-        throw errors.conflict('PAYMENT_REQUIRED', 'Order cannot be accepted before payment succeeds');
-      }
+    if (u.role === 'customer' && o.customer_id !== u.id) {
+      throw errors.forbidden();
+    }
 
-      const upd = await c.query(
-        `UPDATE orders SET status=$2, updated_at=now() WHERE id=$1 RETURNING ${COLS}`, [id, to]);
+    if (u.role === 'restaurant' && o.restaurant_id !== u.id) {
+      throw errors.forbidden();
+    }
+
+    if (u.role === 'rider' && o.rider_id !== u.id) {
+      throw errors.forbidden('Order is not assigned to you');
+    }
+
+    assertTransition(o.status, to, u.role);
+
+    if (to === 'ACCEPTED' && o.payment_status !== 'PAID') {
+      throw errors.conflict(
+        'PAYMENT_REQUIRED',
+        'Order cannot be accepted before payment succeeds'
+      );
+    }
+
+    if (to === 'CANCELLED') {
       await c.query(
-        `INSERT INTO order_events (order_id, type, from_status, to_status, actor_id)
-         VALUES ($1,'STATUS_CHANGED',$2,$3,$4)`, [id, o.status, to, u.id]);
-      return present(upd.rows[0]);
-    });
+        `UPDATE offers
+         SET status='CANCELLED', responded_at=now()
+         WHERE order_id=$1 AND status IN ('PENDING','ACCEPTED')`,
+        [id]
+      );
+    }
+
+    const upd = await c.query(
+      `UPDATE orders
+       SET status=$2, updated_at=now()
+       WHERE id=$1
+       RETURNING ${COLS}`,
+      [id, to]
+    );
+
+    await c.query(
+      `INSERT INTO order_events
+       (order_id, type, from_status, to_status, actor_id)
+       VALUES ($1,'STATUS_CHANGED',$2,$3,$4)`,
+      [id, o.status, to, u.id]
+    );
+
+    return present(upd.rows[0]);
   });
+
+  // Dispatch only after the transaction successfully commits.
+  if (to === 'READY') {
+    await enqueueDispatch(id).catch((e:unknown) => {
+      req.log.error(e, 'Dispatch enqueue failed');
+    });
+  }
+
+  return out;
+});
 }
