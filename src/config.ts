@@ -14,4 +14,11 @@ export const config = {
   offerRetryCooldownSec: Number(process.env.OFFER_RETRY_COOLDOWN_SEC ?? 60),
   workerConcurrency: Number(process.env.WORKER_CONCURRENCY ?? 20),
   runWorker: process.env.RUN_WORKER !== 'false',
+    etaSpeedKmh: Number(process.env.ETA_SPEED_KMH ?? 20),
+  etaRoadFactor: Number(process.env.ETA_ROAD_FACTOR ?? 1.3),
+  etaPrepSec: Number(process.env.ETA_PREP_SEC ?? 600),
+  etaDispatchBufferSec: Number(process.env.ETA_DISPATCH_BUFFER_SEC ?? 120),
+  etaHandoffSec: Number(process.env.ETA_HANDOFF_SEC ?? 60),
+  anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
+  supportModel: process.env.SUPPORT_MODEL ?? 'claude-sonnet-5-5',
 };

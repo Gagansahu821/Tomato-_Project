@@ -5,6 +5,7 @@ import { query, tx } from '../../db';
 import { AppError, errors } from '../../errors';
 import { assertTransition, Status } from '../../stateMachine';
 import { enqueueDispatch } from '../../queue';
+import { publishOrderEvent } from '../../events';
 const COLS = `id, customer_id, restaurant_id, rider_id, status, payment_status, items,
   total::float8 AS total, delivery_lat, delivery_lng, request_hash, created_at, updated_at`;
 
@@ -201,6 +202,7 @@ app.post('/api/orders/:id/status', {
 
   // Dispatch only after the transaction successfully commits.
   if (to === 'READY') {
+        await publishOrderEvent(id, 'status', { status: to });
     await enqueueDispatch(id).catch((e:unknown) => {
       req.log.error(e, 'Dispatch enqueue failed');
     });

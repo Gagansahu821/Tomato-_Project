@@ -13,6 +13,7 @@ async function main() {
 
   const shutdown = async () => {
     stopSweeper();
+    await stopWorker();
     await app.close();
     await pool.end();
     redis.disconnect();

@@ -3,7 +3,7 @@ import { config } from '../../config';
 import { tx } from '../../db';
 import { AppError, errors } from '../../errors';
 import { verifySignature } from './signature';
-
+import { publishOrderEvent } from '../../events';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function paymentRoutes(app: FastifyInstance) {
@@ -47,7 +47,7 @@ export async function paymentRoutes(app: FastifyInstance) {
         [evt.id, orderId, amount],
       );
       if (!ins.rowCount) return 'duplicate'; // replay: acknowledged, zero side effects
-
+    if (result === 'accepted') await publishOrderEvent(orderId, 'status', { status: 'ACCEPTED' });
       // Accept rupees (500) or minor units (50000). Rolls back the insert if wrong.
       const matches = Math.abs(amount - o.total) < 0.005 || Math.abs(amount - o.total * 100) < 0.5;
       if (!matches) throw new AppError(422, 'AMOUNT_MISMATCH', `Paid ${amount} but order total is ${o.total}`);
