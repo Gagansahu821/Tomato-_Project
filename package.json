@@ -8,9 +8,9 @@
     "start": "node dist/server.js",
     "migrate": "tsx src/migrate.ts",
     "test": "vitest run",
-"test:unit": "vitest run tests/unit",
-"test:race": "vitest run tests/integration/dispatch.race.test.ts",
-"simulate": "tsx src/scripts/simulate.ts"
+    "test:unit": "vitest run tests/unit",
+    "test:race": "vitest run tests/integration/dispatch.race.test.ts",
+    "simulate": "tsx src/scripts/simulate.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
@@ -20,9 +20,11 @@
     "bullmq": "^6.9.1",
     "fastify": "^5.12.10",
     "ioredis": "^6.2.0",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.16",
