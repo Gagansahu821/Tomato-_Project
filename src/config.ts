@@ -21,4 +21,10 @@ export const config = {
   etaHandoffSec: Number(process.env.ETA_HANDOFF_SEC ?? 60),
   anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
   supportModel: process.env.SUPPORT_MODEL ?? 'claude-sonnet-5-5',
+    rateLimitEnabled: process.env.RATE_LIMIT_ENABLED !== 'false',
+  rateLimitMax: Number(process.env.RATE_LIMIT_MAX ?? 1200),          // per identity per minute
+  supportRateLimitMax: Number(process.env.SUPPORT_RATE_LIMIT ?? 20), // LLM route is costly
+  batchingEnabled: process.env.BATCHING_ENABLED === 'true',
+  batchRestaurantM: Number(process.env.BATCH_RESTAURANT_M ?? 800),
+  batchDropM: Number(process.env.BATCH_DROP_M ?? 2500),
 };

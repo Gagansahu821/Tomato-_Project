@@ -13,12 +13,14 @@ import { dispatchRoutes } from './modules/dispatch/routes';
 import { trackingRoutes } from './modules/tracking/routes';
 import { supportRoutes } from './modules/support/routes';
 // ...after dispatchRoutes:
-  
+  import rateLimit from '@fastify/rate-limit';
+import jwt from 'jsonwebtoken';
+import { redis } from './redis';
 declare module 'fastify' {
   interface FastifyRequest { rawBody?: string }
 }
 export async function buildApp() {
-  const app = Fastify({ logger: { level: 'info' }, bodyLimit: 1_000_000 });
+  const app = Fastify({ logger: { level: 'info' }, bodyLimit: 1_000_000,trustProxy:true });
   await app.register(paymentRoutes);
   await app.register(locationRoutes);
   await app.register(dispatchRoutes);
@@ -40,6 +42,29 @@ export async function buildApp() {
       components: { securitySchemes: { bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
     },
   });
+    if (config.rateLimitEnabled) {
+    await app.register(rateLimit, {
+      global: true,
+      max: config.rateLimitMax,
+      timeWindow: '1 minute',
+      redis,                    // shared counters across instances
+      nameSpace: 'rl:',
+      skipOnError: true,        // if Redis hiccups, fail open rather than take the API down
+      // Verified JWT subject, so one user can't exhaust another's budget, and rotating fake tokens doesn't help.
+      keyGenerator: req => {
+        const h = req.headers.authorization;
+        if (h?.startsWith('Bearer ')) {
+          try { return 'u:' + (jwt.verify(h.slice(7), config.jwtSecret) as any).sub; } catch { /* fall through */ }
+        }
+        return 'ip:' + req.ip;
+      },
+      // Webhook is protected by its signature; eval hooks are test-only.
+      allowList: req => /^\/(docs|health|api\/payments|api\/eval)/.test(req.url),
+      errorResponseBuilder: (_req, ctx) =>
+        Object.assign(new Error(`Too many requests. Retry in ${Math.ceil(ctx.ttl / 1000)}s`),
+          { statusCode: 429, code: 'RATE_LIMITED' }),
+    });
+  }
   await app.register(swaggerUi, { routePrefix: '/docs' });
 
   // One consistent error shape for everything.

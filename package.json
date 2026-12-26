@@ -6,10 +6,15 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "migrate": "tsx src/migrate.ts"
+    "migrate": "tsx src/migrate.ts",
+    "test": "vitest run",
+"test:unit": "vitest run tests/unit",
+"test:race": "vitest run tests/integration/dispatch.race.test.ts",
+"simulate": "tsx src/scripts/simulate.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^11.3.1",
     "@fastify/swagger": "^9.10.0",
     "@fastify/swagger-ui": "^6.1.5",
     "bullmq": "^6.9.1",
@@ -21,6 +26,7 @@
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.16",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   }
 }

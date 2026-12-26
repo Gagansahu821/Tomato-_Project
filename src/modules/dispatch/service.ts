@@ -5,8 +5,31 @@ import { AppError, errors } from '../../errors';
 import { enqueueDispatch, enqueueExpiry } from '../../queue';
 import { nearestOnline } from '../locations/store';
 import { publishOrderEvent } from '../../events';
+import { haversineM } from '../tracking/eta';
 
 
+/**
+ * Batching: among nearby candidates, prefer a rider who is still waiting at the restaurant area with
+ * a READY order whose pickup AND drop-off are close to this one. Capacity is still enforced in tryOffer.
+ */
+async function preferBatchable(
+  cands: { riderId: string; distanceM: number }[],
+  o: { pickup: { lat: number; lng: number }; drop: { lat: number; lng: number } },
+) {
+  if (!config.batchingEnabled || cands.length < 2) return cands;
+  const open = await query(
+    `SELECT o.rider_id, r.lat AS r_lat, r.lng AS r_lng, o.delivery_lat, o.delivery_lng
+     FROM orders o JOIN users r ON r.id = o.restaurant_id
+     WHERE o.rider_id = ANY($1) AND o.status = 'READY' AND r.lat IS NOT NULL`,
+    [cands.map(c => c.riderId)]);
+  const good = new Set<string>();
+  for (const x of open) {
+    const pickupClose = haversineM({ lat: x.r_lat, lng: x.r_lng }, o.pickup) <= config.batchRestaurantM;
+    const dropClose = haversineM({ lat: x.delivery_lat, lng: x.delivery_lng }, o.drop) <= config.batchDropM;
+    if (pickupClose && dropClose) good.add(x.rider_id);
+  }
+  return [...cands.filter(c => good.has(c.riderId)), ...cands.filter(c => !good.has(c.riderId))];
+}
 async function riderLoad(
   c: PoolClient,
   riderId: string,
