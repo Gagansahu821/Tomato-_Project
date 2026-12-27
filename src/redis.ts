@@ -2,7 +2,10 @@ import Redis from 'ioredis';
 import { config } from './config';
 
 export const redis = new Redis(config.redisUrl, {
-  maxRetriesPerRequest: 3,
+  maxRetriesPerRequest: null,
+  connectTimeout: 10000,
+  keepAlive: 10000,
+  enableReadyCheck: true,
   retryStrategy(times) {
     return Math.min(times * 500, 5000);
   },
@@ -18,4 +21,8 @@ redis.on('ready', () => {
 
 redis.on('error', (e: Error) => {
   console.error('Redis connection error:', e.message);
+});
+
+redis.on('reconnecting', (delay: number) => {
+  console.warn(`Redis reconnecting in ${delay}ms`);
 });
